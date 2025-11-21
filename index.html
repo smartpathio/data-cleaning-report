@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Raport czyszczenia danych — HTML/CSS/JS</title>
+
+  <!-- Minimalistyczny dark theme -->
+  <style>
+    :root {
+      --bg: #0f172a;        /* slate-900 */
+      --card: #111827;      /* gray-900 */
+      --text: #e5e7eb;      /* gray-200 */
+      --muted: #94a3b8;     /* slate-400 */
+      --accent: #22d3ee;    /* cyan-400 */
+      --accent2: #a78bfa;   /* violet-400 */
+      --good: #34d399;      /* green-400 */
+      --bad: #f87171;       /* red-400 */
+      --warn: #f59e0b;      /* amber-500 */
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+      line-height: 1.6;
+    }
+    header {
+      padding: 24px 20px; border-bottom: 1px solid rgba(255,255,255,0.06);
+      background: linear-gradient(90deg, rgba(167,139,250,0.12), rgba(34,211,238,0.12));
+    }
+    .wrap { max-width: 1200px; margin: 0 auto; padding: 20px; }
+    h1, h2, h3 { margin: 0 0 12px; }
+    h1 { font-size: 22px; font-weight: 700; }
+    h2 { font-size: 18px; margin-top: 24px; }
+    h3 { font-size: 16px; margin-top: 18px; color: var(--muted); }
+    p { margin: 8px 0; color: var(--text); }
+    .grid { display: grid; gap: 16px; grid-template-columns: repeat(12, 1fr); }
+    .card {
+      grid-column: span 12; background: var(--card);
+      border: 1px solid rgba(255,255,255,0.06); border-radius: 12px; padding: 16px;
+    }
+    @media (min-width: 900px) {
+      .col-6 { grid-column: span 6; }
+      .col-5 { grid-column: span 5; }
+      .col-7 { grid-column: span 7; }
+      .col-4 { grid-column: span 4; }
+      .col-8 { grid-column: span 8; }
+    }
+    .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+    .pill { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; background: rgba(255,255,255,0.08); }
+    input[type="file"] {
+      display: block; width: 100%; padding: 10px; background: rgba(255,255,255,0.06);
+      border: 1px dashed rgba(255,255,255,0.2); border-radius: 8px; color: var(--text);
+    }
+    button {
+      background: var(--accent); color: #001;
+      border: none; padding: 10px 14px; border-radius: 8px; cursor: pointer; font-weight: 600;
+    }
+    button.secondary { background: rgba(255,255,255,0.08); color: var(--text); }
+    button.ghost { background: transparent; color: var(--text); border: 1px solid rgba(255,255,255,0.15); }
+    select {
+      padding: 8px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.15);
+      background: rgba(255,255,255,0.06); color: var(--text);
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; padding: 8px; border-bottom: 1px solid rgba(255,255,255,0.06); }
+    th { color: var(--muted); font-weight: 600; }
+    .kpi { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    .kpi .item { background: rgba(255,255,255,0.06); border-radius: 10px; padding: 10px; }
+    .kpi .label { font-size: 12px; color: var(--muted); }
+    .kpi .value { font-size: 18px; font-weight: 700; }
+    .tag-good { color: var(--good); }
+    .tag-bad { color: var(--bad); }
+    .tag-warn { color: var(--warn); }
+    canvas, .plotly { width: 100%; height: 320px; }
+    .notes { font-size: 13px; color: var(--muted); }
+    .code { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; background: rgba(255,255,255,0.06); padding: 2px 6px; border-radius: 6px; }
+    footer { padding: 28px 20px; color: var(--muted); text-align: center; }
+  </style>
+
+  <!-- Biblioteki: PapaParse (CSV), Chart.js (wykresy), Plotly (heatmapa/boxplot), jsPDF (PDF) -->
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <h1>Raport czyszczenia danych — mini aplikacja webowa</h1>
+      <p class="muted">Wgraj CSV „przed” i „po” czyszczeniu. Aplikacja policzy różnice, pokaże jakość i narysuje wykresy. Gotowe do LinkedIn/GitHub Pages.</p>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="grid">
+      <section class="card col-7">
+        <h2>Wgraj dane</h2>
+        <div class="row">
+          <div style="flex:1">
+            <h3>Plik surowy (przed czyszczeniem) — opcjonalny</h3>
+            <input type="file" id="rawFile" accept=".csv" />
+          </div>
+          <div style="flex:1">
+            <h3>Plik po czyszczeniu (wymagany)</h3>
+            <input type="file" id="cleanFile" accept=".csv" />
+          </div>
+        </div>
+        <div class="row" style="margin-top:12px">
+          <button id="analyzeBtn">Analizuj</button>
+          <button class="secondary" id="resetBtn">Wyczyść</button>
+          <button class="ghost" id="exportPDF" disabled>Eksportuj raport do PDF</button>
+          <span class="pill">Obsługiwane: CSV</span>
+        </div>
+        <p class="notes" style="margin-top:8px">Analiza duplikatów wykorzystuje porównanie pełnego wiersza; braki rozpoznawane jako puste, „NaN”, „null”.</p>
+      </section>
+
+      <section class="card col-5">
+        <h2>Podsumowanie i wnioski</h2>
+        <div id="summary"><p class="muted">Wyniki pojawią się po wgraniu danych.</p></div>
+      </section>
+
+      <section class="card col-12">
+        <h2>Kluczowe metryki</h2>
+        <div class="kpi" id="kpiGrid"></div>
+      </section>
+
+      <section class="card col-6">
+        <h2>Typy kolumn (po czyszczeniu)</h2>
+        <table id="dtypesTable">
+          <thead><tr><th>Kolumna</th><th>Typ (heurystyka)</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </section>
+
+      <section class="card col-6">
+        <h2>Różnice w liczbie rekordów</h2>
+        <div id="diffRecords" class="notes">Brak danych</div>
+      </section>
+
+      <section class="card col-6">
+        <h2>Histogram wartości liczbowej</h2>
+        <p class="notes">Wybierz kolumnę liczbową.</p>
+        <select id="histSelect"></select>
+        <canvas id="histChart"></canvas>
+      </section>
+
+      <section class="card col-6">
+        <h2>Scatter: dwie kolumny liczbowe</h2>
+        <p class="notes">Wybierz kolumny X i Y.</p>
+        <div class="row">
+          <select id="scatterX"></select>
+          <select id="scatterY"></select>
+        </div>
+        <canvas id="scatterChart"></canvas>
+      </section>
+
+      <section class="card col-12">
+        <h2>Heatmapa korelacji</h2>
+        <p class="notes">Obliczona dla kolumn liczbowych (po czyszczeniu).</p>
+        <div id="corrPlot" class="plotly"></div>
+      </section>
+
+      <section class="card col-6">
+        <h2>Boxplot (rozrzut wartości)</h2>
+        <p class="notes">Wybierz kolumnę liczbową.</p>
+        <select id="boxSelect"></select>
+        <div id="boxPlot" class="plotly"></div>
+      </section>
+
+      <section class="card col-6">
+        <h2>Tabela próbki danych (po czyszczeniu)</h2>
+        <table id="sampleTable"><thead><tr id="sampleHead"></tr></thead><tbody id="sampleBody"></tbody></table>
+      </section>
+
+      <section class="card col-6">
+        <h2>Tabela próbki danych (przed czyszczeniem)</h2>
+        <p class="notes">Wyświetlana tylko, jeśli wgrasz plik surowy.</p>
+        <table id="rawSampleTable"><thead><tr id="rawSampleHead"></tr></thead><tbody id="rawSampleBody"></tbody></table>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    Zbudowano do portfolio — HTML/CSS/JS, PapaParse, Chart.js, Plotly, jsPDF. Hostuj na GitHub Pages i podlinkuj na LinkedIn.
+  </footer>
+
+  <script>
+    // ===========================
+    // Pomocnicze funkcje
+    // ===========================
+    const isEmpty = v => v === null || v === undefined || String(v).trim() === '' || String(v).toLowerCase() === 'nan' || String(v).toLowerCase() === 'null';
+    const uniqueKey = row => JSON.stringify(row, Object.keys(row).sort());
+    const listColumns = rows => rows.length ? Object.keys(rows[0]) : [];
+
+    const inferType = values => {
+      let numCount = 0, dateCount = 0, total = 0;
+      for (const v of values) {
+        if (isEmpty(v)) continue;
+        total++;
+        const num = Number(v);
+        if (!Number.isNaN(num)) numCount++;
+        const d = new Date(v);
+        if (!isNaN(d.getTime()) && /[-:/]/.test(String(v))) dateCount++;
+      }
+      if (numCount / Math.max(1,total) > 0.8) return 'numeric';
+      if (dateCount / Math.max(1,total) > 0.6) return 'date';
+      return 'text';
+    };
+
+    const parseCSVFile = (file) => new Promise((resolve, reject) => {
+      Papa.parse(file, {
+        header: true,
+        skipEmptyLines: 'greedy',
+        dynamicTyping: false,
+        complete: results => resolve(results.data),
+        error: err => reject(err)
+      });
+    });
+
+    const countNaNPerCol = rows => {
+      const cols = listColumns(rows);
+      const counts = {};
+      for (const c of cols) counts[c] = 0;
+      for (const r of rows) for (const c of cols) if (isEmpty(r[c])) counts[c]++;
+      return counts;
+    };
+
+    const countDuplicates = rows => {
+      const seen = new Set(); let dup = 0;
+      for (const r of rows) {
+        const key = uniqueKey(r);
+        if (seen.has(key)) dup++; else seen.add(key);
+      }
+      return dup;
+    };
+
+    const sampleRows = (rows, n=10) => rows.slice(0, n);
+
+    // Pearson dla kolumn liczbowych
+    const toNumericColumns = (rows, numericCols) => {
+      const copy = rows.map(r => ({...r}));
+      for (const r of copy) for (const c of numericCols) {
+        const num = Number(r[c]);
+        r[c] = Number.isNaN(num) ? null : num;
+      }
+      return copy;
+    };
+
+    const pearson = (x, y) => {
+      const xs = x.filter(v => v !== null && v !== undefined && !Number.isNaN(v));
+      const ys = y.filter(v => v !== null && v !== undefined && !Number.isNaN(v));
+      const len = Math.min(xs.length, ys.length);
+      if (len === 0) return NaN;
+      const xTrim = xs.slice(0, len), yTrim = ys.slice(0, len);
+      const mean = arr => arr.reduce((a,b)=>a+b,0)/arr.length;
+      const mx = mean(xTrim), my = mean(yTrim);
+      const cov = xTrim.reduce((acc, xi, i) => acc + (xi - mx)*(yTrim[i]-my), 0);
+      const varx = xTrim.reduce((acc, xi) => acc + (xi - mx)**2, 0);
+      const vary = ys.slice(0, len).reduce((acc, yi) => acc + (yi - my)**2, 0);
+      const denom = Math.sqrt(varx * vary);
+      return denom === 0 ? 0 : cov / denom;
+    };
+
+    const buildCorrelationMatrix = (rows, numericCols) => {
+      const numericRows = toNumericColumns(rows, numericCols);
+      const dataByCol = {};
+      for (const c of numericCols) dataByCol[c] = numericRows.map(r => r[c]);
+      const mat = [];
+      for (let i=0;i<numericCols.length;i++) {
+        const row = [];
+        for (let j=0;j<numericCols.length;j++) {
+          row.push(pearson(dataByCol[numericCols[i]], dataByCol[numericCols[j]]));
+        }
+        mat.push(row);
+      }
+      return mat;
+    };
+
+    // ===========================
+    // Zmienne UI
+    // ===========================
+    let rawData = null, cleanData = null;
+
+    const kpiGrid = document.getElementById('kpiGrid');
+    const summary = document.getElementById('summary');
+    const dtypesTableBody = document.querySelector('#dtypesTable tbody');
+    const diffRecords = document.getElementById('diffRecords');
+
+    const histSelect = document.getElementById('histSelect');
+    const scatterX = document.getElementById('scatterX');
+    const scatterY = document.getElementById('scatterY');
+    const boxSelect = document.getElementById('boxSelect');
+
+    const histCtx = document.getElementById('histChart');
+    const scatterCtx = document.getElementById('scatterChart');
+    let histChart = null, scatterChart = null;
+
+    const sampleHead = document.getElementById('sampleHead');
+    const sampleBody = document.getElementById('sampleBody');
+
+    const rawSampleHead = document.getElementById('rawSampleHead');
+    const rawSampleBody = document.getElementById('rawSampleBody');
+
+    const exportBtn = document.getElementById('exportPDF');
+
+    // ===========================
+    // Handlery
+    // ===========================
+    document.getElementById('resetBtn').addEventListener('click', () => location.reload());
+
+    document.getElementById('analyzeBtn').addEventListener('click', async () => {
+      const rawFile = document.getElementById('rawFile').files[0] || null;
+      const cleanFile = document.getElementById('cleanFile').files[0] || null;
+      if (!cleanFile) { alert('Wgraj plik po czyszczeniu (clean CSV).'); return; }
+
+      summary.innerHTML = '<span class="pill">Analizuję…</span>';
+      exportBtn.disabled = true;
+
+      try {
+        if (rawFile) rawData = await parseCSVFile(rawFile);
+        cleanData = await parseCSVFile(cleanFile);
+
+        // Metryki
+        const rawRows = rawData ? rawData.length : null;
+        const cleanRows = cleanData.length;
+        const rawDup = rawData ? countDuplicates(rawData) : null;
+        const cleanDup = countDuplicates(cleanData);
+        const rawNaN = rawData ? countNaNPerCol(rawData) : null;
+        const cleanNaN = countNaNPerCol(cleanData);
+        const totalRawNaN = rawNaN ? Object.values(rawNaN).reduce((a,b)=>a+b,0) : null;
+        const totalCleanNaN = Object.values(cleanNaN).reduce((a,b)=>a+b,0);
+
+        // KPI
+        kpiGrid.innerHTML = '';
+        const addKPI = (label, value, tagClass='') => {
+          const div = document.createElement('div');
+          div.className = 'item';
+          div.innerHTML = `<div class="label">${label}</div><div class="value ${tagClass}">${value}</div>`;
+          kpiGrid.appendChild(div);
+        };
+        addKPI('Rekordy — przed', rawRows ?? '—');
+        addKPI('Rekordy — po', cleanRows);
+        addKPI('Duplikaty — przed', rawDup ?? '—', rawDup && rawDup>0 ? 'tag-bad' : '');
+        addKPI('Duplikaty — po', cleanDup, cleanDup>0 ? 'tag-warn' : 'tag-good');
+        addKPI('Braki — przed (suma)', totalRawNaN ?? '—', totalRawNaN && totalRawNaN>0 ? 'tag-warn' : '');
+        addKPI('Braki — po (suma)', totalCleanNaN, totalCleanNaN>0 ? 'tag-warn' : 'tag-good');
+
+        // Różnica rekordów
+        diffRecords.textContent = rawRows!==null
+          ? `Usunięto: ${rawRows - cleanRows} rekordów (porównanie przed/po).`
+          : 'Wgrano tylko plik po czyszczeniu — brak porównania liczby rekordów.';
+
+        // Typy kolumn (heurystyka)
+        dtypesTableBody.innerHTML = '';
+        const cols = listColumns(cleanData);
+        const types = {};
+        for (const c of cols) {
+          const vals = cleanData.map(r => r[c]);
+          types[c] = inferType(vals);
+          const tr = document.createElement('tr');
+          tr.innerHTML = `<td><span class="code">${c}</span></td><td>${types[c]}</td>`;
+          dtypesTableBody.appendChild(tr);
+        }
+
+        // Próbki danych (clean)
+        sampleHead.innerHTML = ''; sampleBody.innerHTML = '';
+        for (const c of cols) {
+          const th = document.createElement('th');
+          th.innerHTML = `<span class="code">${c}</span>`;
+          sampleHead.appendChild(th);
+        }
+        for (const r of sampleRows(cleanData, 10)) {
+          const tr = document.createElement('tr');
+          for (const c of cols) {
+            const td = document.createElement('td');
+            td.textContent = r[c];
+            tr.appendChild(td);
+          }
+          sampleBody.appendChild(tr);
+        }
+
+        // Próbki danych (raw)
+        if (rawData) {
+          const rawCols = listColumns(rawData);
+          rawSampleHead.innerHTML = ''; rawSampleBody.innerHTML = '';
+          for (const c of rawCols) {
+            const th = document.createElement('th');
+            th.innerHTML = `<span class="code">${c}</span>`;
+            rawSampleHead.appendChild(th);
+          }
+          for (const r of sampleRows(rawData, 10)) {
+            const tr = document.createElement('tr');
+            for (const c of rawCols) {
+              const td = document.createElement('td');
+              td.textContent = r[c];
+              tr.appendChild(td);
+            }
+            rawSampleBody.appendChild(tr);
+          }
+        }
+
+        // Selekcje kolumn liczbowych
+        const numericCols = cols.filter(c => inferType(cleanData.map(r=>r[c])) === 'numeric');
+        const fillSelect = (sel, options) => {
+          sel.innerHTML = '';
+          for (const o of options) {
+            const opt = document.createElement('option');
+            opt.value = o; opt.textContent = o;
+            sel.appendChild(opt);
+          }
+        };
+        fillSelect(histSelect, numericCols);
+        fillSelect(scatterX, numericCols);
+        fillSelect(scatterY, numericCols);
+        fillSelect(boxSelect, numericCols);
+
+        // Histogram (Chart.js)
+        const buildHistogram = () => {
+          const col = histSelect.value;
+          const values = cleanData.map(r => Number(r[col])).filter(v => !Number.isNaN(v));
+          if (!values.length) return;
+          const min = Math.min(...values), max = Math.max(...values);
+          const bins = 30, width = (max - min) / bins || 1;
+          const edges = Array.from({length: bins}, (_,i)=>min + i*width);
+          const counts = Array(bins).fill(0);
+          for (const v of values) {
+            const idx = Math.min(Math.floor((v - min) / width), bins-1);
+            counts[idx]++;
+          }
+          if (histChart) histChart.destroy();
+          histChart = new Chart(histCtx, {
+            type: 'bar',
+            data: { labels: edges.map(e => e.toFixed(2)), datasets: [{ label: `Histogram: ${col}`, data: counts, backgroundColor: 'rgba(34, 211, 238, 0.55)' }] },
+            options: { responsive: true, scales: { x: { ticks: { color: '#cbd5e1' } }, y: { ticks: { color: '#cbd5e1' } } } }
+          });
+        };
+        histSelect.addEventListener('change', buildHistogram);
+        if (numericCols.length) { histSelect.value = numericCols[0]; buildHistogram(); }
+
+        // Scatter (Chart.js)
+        const buildScatter = () => {
+          const cx = scatterX.value, cy = scatterY.value;
+          const points = cleanData.map(r => ({ x: Number(r[cx]), y: Number(r[cy]) }))
+                                  .filter(p => !Number.isNaN(p.x) && !Number.isNaN(p.y));
+          if (!points.length) return;
+          if (scatterChart) scatterChart.destroy();
+          scatterChart = new Chart(scatterCtx, {
+            type: 'scatter',
+            data: { datasets: [{ label: `Scatter: ${cx} vs ${cy}`, data: points, pointRadius: 2, backgroundColor: 'rgba(167, 139, 250, 0.7)' }] },
+            options: { responsive: true, scales: { x: { ticks: { color: '#cbd5e1' } }, y: { ticks: { color: '#cbd5e1' } } } }
+          });
+        };
+        scatterX.addEventListener('change', buildScatter);
+        scatterY.addEventListener('change', buildScatter);
+        if (numericCols.length >= 2) { scatterX.value = numericCols[0]; scatterY.value = numericCols[1]; buildScatter(); }
+
+        // Heatmapa korelacji (Plotly)
+        const corrMat = buildCorrelationMatrix(cleanData, numericCols);
+        Plotly.newPlot('corrPlot', [{
+          z: corrMat, x: numericCols, y: numericCols, type: 'heatmap',
+          colorscale: 'RdBu', zmin: -1, zmax: 1
+        }], {
+          paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)',
+          font: { color: '#e5e7eb' }, margin: { l: 60, r: 10, t: 10, b: 40 }, height: 360
+        }, {displayModeBar: false});
+
+        // Boxplot (Plotly)
+        const buildBox = () => {
+          const col = boxSelect.value;
+          const values = cleanData.map(r => Number(r[col])).filter(v => !Number.isNaN(v));
+          Plotly.newPlot('boxPlot', [{
+            y: values, type: 'box', name: col, boxpoints: 'suspectedoutliers',
+            marker: { color: 'rgba(34, 211, 238, 0.7)' }, line: { color: '#22d3ee' }
+          }], {
+            paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)',
+            font: { color: '#e5e7eb' }, margin: { l: 50, r: 10, t: 10, b: 40 }, height: 320
+          }, {displayModeBar: false});
+        };
+        boxSelect.addEventListener('change', buildBox);
+        if (numericCols.length) { boxSelect.value = numericCols[0]; buildBox(); }
+
+        // Wnioski + rekomendacje
+        const conclusions = [];
+        if (rawRows !== null) {
+          const diff = rawRows - cleanRows;
+          conclusions.push(diff > 0
+            ? `Usunięto ${diff} rekordów w procesie czyszczenia (duplikaty/braki).`
+            : `Liczba rekordów bez zmian (${cleanRows}) — dane wejściowe były spójne lub czyszczenie nie wymagało usuwania.`
+          );
+        } else {
+          conclusions.push(`Wgrano tylko dane po czyszczeniu (${cleanRows} rekordów). Brak porównania ze stanem „przed”.`);
+        }
+        conclusions.push(totalCleanNaN > 0
+          ? `Pozostały braki w danych (łącznie ${totalCleanNaN}). Rozważ imputację dla krytycznych kolumn.`
+          : `Brak braków po czyszczeniu — dane kompletne.`
+        );
+        conclusions.push(cleanDup > 0
+          ? `Po czyszczeniu nadal występują duplikaty (${cleanDup}). Zweryfikuj kryteria unikalności.`
+          : `Brak duplikatów po czyszczeniu — dobre kryteria deduplikacji.`
+        );
+        conclusions.push(`Sprawdź heatmapę — silne zależności (|r| > 0.5) mogą wskazywać na kluczowe zmienne dla modeli.`);
+
+        summary.innerHTML = `
+          <h3>Opis</h3>
+          <p>Raport przedstawia jakość danych oraz podstawową analizę eksploracyjną (EDA) po czyszczeniu.</p>
+          <h3>Wnioski</h3>
+          <ul>${conclusions.map(c => `<li>${c}</li>`).join('')}</ul>
+          <h3>Rekomendacje</h3>
+          <ul>
+            <li>Standaryzuj wartości tekstowe (pisownia, kategorie, spacje).</li>
+            <li>Rozważ imputację braków (medianą/średnią) dla kolumn liczbowych, jeśli to biznesowo uzasadnione.</li>
+            <li>Zidentyfikuj i oceń outliery (boxplot) oraz ich wpływ na wnioski i modele.</li>
+            <li>Na LinkedIn pokaż screeny metryk + histogram/heatmapa + link do tej aplikacji.</li>
+          </ul>
+        `;
+
+        // Włącz eksport do PDF z dynamicznymi danymi
+        exportBtn.disabled = false;
+        exportBtn.onclick = () => {
+          const { jsPDF } = window.jspdf;
+          const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+          const margin = 36, line = (y, txt) => { doc.text(txt, margin, y); return y + 18; };
+          let y = margin;
+
+          y = line(y, 'Raport czyszczenia danych');
+          y = line(y, `Rekordy przed: ${rawRows ?? '—'}`);
+          y = line(y, `Rekordy po: ${cleanRows}`);
+          y = line(y, `Usunięto: ${rawRows!==null ? (rawRows - cleanRows) : '—'} rekordów`);
+          y = line(y, `Duplikaty — przed: ${rawDup ?? '—'}`);
+          y = line(y, `Duplikaty — po: ${cleanDup}`);
+          y = line(y, `Braki — przed (suma): ${totalRawNaN ?? '—'}`);
+          y = line(y, `Braki — po (suma): ${totalCleanNaN}`);
+
+          y += 10; y = line(y, 'Wnioski:');
+          for (const c of conclusions) y = line(y, `• ${c}`);
+
+          y += 10; y = line(y, 'Rekomendacje:');
+          const recs = [
+            'Standaryzacja kolumn tekstowych.',
+            'Imputacja braków dla kluczowych kolumn liczbowych.',
+            'Analiza outlierów (boxplot).',
+            'Wykorzystanie korelacji do selekcji cech.'
+          ];
+          for (const r of recs) y = line(y, `• ${r}`);
+
+          doc.save('raport_czyszczenia_danych.pdf');
+        };
+
+      } catch (e) {
+        summary.innerHTML = `<span class="tag-bad">Błąd: ${e?.message || e}</span>`;
+        exportBtn.disabled = true;
+      }
+    });
+  </script>
+</body>
+</html>
